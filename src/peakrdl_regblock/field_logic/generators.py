@@ -56,7 +56,7 @@ class CombinationalStructGenerator(RDLStructGenerator):
         if node.is_down_counter:
             self.add_down_counter_members(node)
         if self.field_logic.ds.bytewise_parity and node.implements_storage and not is_parity_excluded(node):
-            byte_count = (node.width + 7) // 8
+            byte_count = len(self.field_logic.get_parity_slices(node))
             # Always emit as packed vectors so single-byte fields can be
             # uniformly bit-selected with `[0]`.
             self.current_struct.children.append(
@@ -103,7 +103,7 @@ class FieldStorageStructGenerator(RDLStructGenerator):
         if node.implements_storage:
             self.add_member("value", node.width)
             if self.field_logic.ds.bytewise_parity and not is_parity_excluded(node):
-                byte_count = (node.width + 7) // 8
+                byte_count = len(self.field_logic.get_parity_slices(node))
                 # Always emit as a packed vector so single-byte fields can be
                 # uniformly bit-selected with `parity[0]`.
                 self.current_struct.children.append(

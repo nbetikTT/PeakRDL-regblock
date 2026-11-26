@@ -44,10 +44,8 @@ always_comb begin
     {{field_logic.get_parity_error_identifier(node)}} = ({{field_logic.get_parity_identifier(node)}} != {% if ds.odd_parity %}~{% endif %}^{{field_logic.get_storage_identifier(node)}});
     {%- endif %}
     {%- if ds.bytewise_parity and node.implements_storage and not field_logic.is_parity_excluded(node) %}
-    {%- set byte_count = ((node.width + 7) // 8) %}
-    {%- for i in range(byte_count) %}
-    {%- set slice_lo = 8 * i %}
-    {%- set slice_hi = ([8 * i + 7, node.width - 1] | min) %}
+    {%- for slice_lo, slice_hi in field_logic.get_parity_slices(node) %}
+    {%- set i = loop.index0 %}
     {%- if node.width == 1 %}
     {{field_logic.get_parity_byte_mismatch_identifier(node, i)}} = ({{field_logic.get_parity_byte_storage_identifier(node, i)}} != ({% if ds.odd_parity %}~{% endif %}{{field_logic.get_storage_identifier(node)}} ^ {{field_logic.get_parity_byte_inject_hit_identifier(node, i)}}));
     {%- else %}
@@ -67,11 +65,9 @@ always_ff {{get_always_ff_event(resetsignal)}} begin
         {{field_logic.get_parity_identifier(node)}} <= {% if ds.odd_parity %}~{% endif %}^{{reset}};
         {%- endif %}
         {%- if ds.bytewise_parity and node.implements_storage and reset is not none and not field_logic.is_parity_excluded(node) %}
-        {%- set byte_count = ((node.width + 7) // 8) %}
-        {%- for i in range(byte_count) %}
-        {%- set slice_lo = 8 * i %}
-        {%- set slice_hi = ([8 * i + 7, node.width - 1] | min) %}
-        {{field_logic.get_parity_byte_storage_identifier(node, i)}} <= {% if ds.odd_parity %}~{% endif %}^(8'(({{reset}}) >> {{slice_lo}}));
+        {%- for slice_lo, slice_hi in field_logic.get_parity_slices(node) %}
+        {%- set i = loop.index0 %}
+        {{field_logic.get_parity_byte_storage_identifier(node, i)}} <= {% if ds.odd_parity %}~{% endif %}^({% if ds.parity_wr_store %}{{slice_hi - slice_lo + 1}}{% else %}8{% endif %}'(({{reset}}) >> {{slice_lo}}));
         {%- endfor %}
         {%- endif %}
         {%- if field_logic.has_next_q(node) %}
@@ -83,11 +79,9 @@ always_ff {{get_always_ff_event(resetsignal)}} begin
             {%- if node.get_property('paritycheck') %}
             {{field_logic.get_parity_identifier(node)}} <= {% if ds.odd_parity %}~{% endif %}^{{field_logic.get_field_combo_identifier(node, "next")}};
             {%- endif %}
-            {%- if ds.bytewise_parity and node.implements_storage and not field_logic.is_parity_excluded(node) %}
-            {%- set byte_count = ((node.width + 7) // 8) %}
-            {%- for i in range(byte_count) %}
-            {%- set slice_lo = 8 * i %}
-            {%- set slice_hi = ([8 * i + 7, node.width - 1] | min) %}
+            {%- if ds.bytewise_parity and node.implements_storage and not field_logic.is_parity_excluded(node) and not field_logic.stores_received_parity(node) %}
+            {%- for slice_lo, slice_hi in field_logic.get_parity_slices(node) %}
+            {%- set i = loop.index0 %}
             {%- if node.width == 1 %}
             {{field_logic.get_parity_byte_storage_identifier(node, i)}} <= {% if ds.odd_parity %}~{% endif %}{{field_logic.get_field_combo_identifier(node, "next")}};
             {%- else %}
@@ -96,6 +90,15 @@ always_ff {{get_always_ff_event(resetsignal)}} begin
             {%- endfor %}
             {%- endif %}
         end
+        {%- if field_logic.stores_received_parity(node) %}
+        // Stored parity: the byte parity received with the write, loaded on the write
+        // strobe and not on load_next
+        {%- for strobe, value in field_logic.get_received_parity_loads(node) %}
+        if({{strobe}}) begin
+            {{field_logic.get_parity_byte_storage_identifier(node, loop.index0)}} <= {{value}};
+        end
+        {%- endfor %}
+        {%- endif %}
         {%- if field_logic.has_next_q(node) %}
         {{field_logic.get_next_q_identifier(node)}} <= {{get_input_identifier(node)}};
         {%- endif %}
@@ -110,11 +113,9 @@ always_ff @(posedge clk) begin
         {%- if node.get_property('paritycheck') %}
         {{field_logic.get_parity_identifier(node)}} <= {% if ds.odd_parity %}~{% endif %}^{{field_logic.get_field_combo_identifier(node, "next")}};
         {%- endif %}
-        {%- if ds.bytewise_parity and node.implements_storage and not field_logic.is_parity_excluded(node) %}
-        {%- set byte_count = ((node.width + 7) // 8) %}
-        {%- for i in range(byte_count) %}
-        {%- set slice_lo = 8 * i %}
-        {%- set slice_hi = ([8 * i + 7, node.width - 1] | min) %}
+        {%- if ds.bytewise_parity and node.implements_storage and not field_logic.is_parity_excluded(node) and not field_logic.stores_received_parity(node) %}
+        {%- for slice_lo, slice_hi in field_logic.get_parity_slices(node) %}
+        {%- set i = loop.index0 %}
         {%- if node.width == 1 %}
         {{field_logic.get_parity_byte_storage_identifier(node, i)}} <= {% if ds.odd_parity %}~{% endif %}{{field_logic.get_field_combo_identifier(node, "next")}};
         {%- else %}
@@ -123,6 +124,15 @@ always_ff @(posedge clk) begin
         {%- endfor %}
         {%- endif %}
     end
+    {%- if field_logic.stores_received_parity(node) %}
+    // Stored parity: the byte parity received with the write, loaded on the write
+    // strobe and not on load_next
+    {%- for strobe, value in field_logic.get_received_parity_loads(node) %}
+    if({{strobe}}) begin
+        {{field_logic.get_parity_byte_storage_identifier(node, loop.index0)}} <= {{value}};
+    end
+    {%- endfor %}
+    {%- endif %}
     {%- if field_logic.has_next_q(node) %}
     {{field_logic.get_next_q_identifier(node)}} <= {{get_input_identifier(node)}};
     {%- endif %}

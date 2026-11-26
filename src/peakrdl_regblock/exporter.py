@@ -144,6 +144,10 @@ class RegblockExporter:
             Expose each parity-protected field's stored byte parity as
             ``hwif_out.<field>.parity`` next to ``value`` (see ``--parity-export``).
             Requires ``bytewise_parity``.
+        parity_wr_store: bool
+            Store the byte parity received with a software write instead of
+            recomputing it from the value being stored (see ``--parity-wr-store``).
+            Requires ``bytewise_parity`` and ``wr_path_parity``.
         """
         # If it is the root node, skip to top addrmap
         if isinstance(node, RootNode):
@@ -175,6 +179,11 @@ class RegblockExporter:
             )
         if self.ds.parity_export and not self.ds.bytewise_parity:
             raise ValueError("parity_export requires bytewise_parity (--parity-byte).")
+        if self.ds.parity_wr_store and not (self.ds.bytewise_parity and self.ds.wr_path_parity):
+            raise ValueError(
+                "parity_wr_store requires bytewise_parity (--parity-byte) and "
+                "wr_path_parity (--parity-wr-path)."
+            )
         self.hwif = Hwif(self, hwif_report_file=hwif_report_file)
         self.readback = Readback(self)
         self.address_decode = AddressDecode(self)
@@ -336,6 +345,9 @@ class DesignState:
 
         # Expose the stored field parity next to the value output
         self.parity_export = kwargs.pop("parity_export", False) # type: bool
+
+        # Take the stored parity of software-written fields from the write bus
+        self.parity_wr_store = kwargs.pop("parity_wr_store", False) # type: bool
 
         #------------------------
         # Info about the design

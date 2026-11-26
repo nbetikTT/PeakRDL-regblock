@@ -13,7 +13,7 @@ from . import hw_interrupts_with_write
 
 from ..utils import get_indexed_path
 from ..sv_int import SVInt
-from ..parity import is_parity_excluded
+from ..parity import is_parity_excluded, parity_slices
 
 from .generators import CombinationalStructGenerator, FieldStorageStructGenerator, FieldLogicGenerator
 
@@ -271,6 +271,71 @@ class FieldLogic:
 
     def is_parity_excluded(self, field: 'FieldNode') -> bool:
         return is_parity_excluded(field)
+
+    def get_parity_slices(self, field: 'FieldNode') -> list:
+        """
+        Bit ranges (lo, hi) of the field, relative to its lsb, covered by each
+        of its stored parity bits
+        """
+        return parity_slices(self.ds, field)
+
+    def stores_received_parity(self, field: 'FieldNode') -> bool:
+        """
+        True if the field's stored parity is the parity received with the
+        software write (--parity-wr-store) rather than computed from the value
+        being stored. That is only meaningful where the stored value is the
+        written value: the field's one way of changing is a plain software write.
+        """
+        if not (self.ds.parity_wr_store and self.ds.bytewise_parity and field.implements_storage):
+            return False
+        if is_parity_excluded(field):
+            return False
+        if field.parent.get_property('buffer_writes'):
+            # the write buffer holds data and bit enables only
+            return False
+        if field.msb < field.lsb:
+            # msb0 fields are bit-swapped on the way in
+            return False
+        if field.is_up_counter or field.is_down_counter:
+            return False
+        conditionals = self.get_conditionals(field)
+        return len(conditionals) == 1 and type(conditionals[0]) is sw_onwrite.Write # pylint: disable=unidiomatic-typecheck
+
+    def get_received_parity_loads(self, field: 'FieldNode') -> list:
+        """
+        For a field that stores the received parity: one (strobe, value) pair
+        per stored parity bit.
+
+        The strobe is the software write of the register together with the bit
+        enable of the bus byte, derived from the decoded access and not from the
+        field's load_next, so a load enable stuck inactive leaves a new parity
+        beside the old value.
+
+        The value is the parity received with the bus byte, with the bits of
+        that byte that the field does not store folded out.
+        """
+        assert self.stores_received_parity(field)
+        predicate = self.get_conditionals(field)[0].get_predicate(field)
+        accesswidth = field.parent.get_property('accesswidth')
+        # 10.6.1-f: a software-writable field is never split across subwords
+        subword_base = (field.low // accesswidth) * accesswidth
+
+        loads = []
+        for (lo, hi) in self.get_parity_slices(field):
+            bus_lo = field.low + lo - subword_base
+            bus_hi = field.low + hi - subword_base
+            bus_byte = bus_lo // 8
+            assert bus_hi // 8 == bus_byte
+            stored = 0
+            for bit in range(bus_lo % 8, bus_hi % 8 + 1):
+                stored |= 1 << bit
+            others = 0xFF & ~stored
+            value = f"decoded_wr_datachk[{bus_byte}]"
+            if others:
+                value += f" ^ (^(decoded_wr_data[{8 * bus_byte + 7}:{8 * bus_byte}] & 8'h{others:02x}))"
+            strobe = f"{predicate} && decoded_wr_biten[{bus_lo}]"
+            loads.append((strobe, value))
+        return loads
 
     def get_parity_identifier(self, field: 'FieldNode') -> str:
         """

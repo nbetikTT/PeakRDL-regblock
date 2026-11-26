@@ -206,6 +206,25 @@ class Exporter(ExporterSubcommandPlugin):
             Requires --parity-byte."""
         )
 
+        arg_group.add_argument(
+            "--parity-wr-store",
+            action="store_true",
+            default=False,
+            help="""Store the byte parity received with a software write as the
+            parity of the fields it writes, instead of recomputing the parity
+            from the value being stored, so that a fault between the write bus
+            and the storage shows as a stored-parity mismatch. The parity is
+            loaded on the write strobe of the register, independently of the
+            field's own load enable. Stored parity bits are aligned to the
+            bytes of the register rather than to the bytes of the field, which
+            changes the width and meaning of 'parity' in hwif_out for fields
+            that do not start on a byte boundary. Fields whose stored value is
+            not the written one (hardware-written, on-write side effects,
+            counters, single-pulse, write-buffered, msb0) keep computed parity
+            and are listed in PARITY_FROM_WR_BUS in the generated package.
+            Requires --parity-byte and --parity-wr-path."""
+        )
+
     def do_export(self, top_node: 'AddrmapNode', options: 'argparse.Namespace') -> None:
         cpuifs = self.get_cpuifs()
 
@@ -274,4 +293,5 @@ class Exporter(ExporterSubcommandPlugin):
             bytewise_parity=options.parity_byte,
             wr_path_parity=options.parity_wr_path,
             parity_export=options.parity_export,
+            parity_wr_store=options.parity_wr_store,
         )

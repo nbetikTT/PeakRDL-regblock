@@ -7,7 +7,7 @@ from ..struct_generator import RDLFlatStructGenerator
 from ..identifier_filter import kw_filter as kwf
 from ..sv_int import SVInt
 from ..utils import clog2
-from ..parity import is_parity_excluded
+from ..parity import is_parity_excluded, parity_slices
 
 if TYPE_CHECKING:
     from systemrdl.node import Node, SignalNode, AddressableNode, RegfileNode
@@ -298,7 +298,7 @@ class OutputStructGenerator_Hier(HWIFStructGenerator):
             # Stored byte parity travelling with the value, for re-checks at the consumer
             if (self.hwif.ds.parity_export and self.hwif.ds.bytewise_parity
                     and node.implements_storage and not is_parity_excluded(node)):
-                self.add_member("parity", (node.width + 7) // 8)
+                self.add_member("parity", len(parity_slices(self.hwif.ds, node)))
 
         # Generate output bit signals enabled via property
         for prop_name in ["anded", "ored", "xored", "swmod", "swacc", "overflow", "underflow", "rd_swacc", "wr_swacc"]:

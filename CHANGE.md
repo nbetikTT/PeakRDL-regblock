@@ -16,3 +16,12 @@
 - Added `--parity-export` flag (requires `--parity-byte`): every parity-protected field with a
   value output also gets `hwif_out.<field>.parity`, the stored per-byte parity of `value`, so a
   consumer can re-check the value at its point of use instead of trusting the wire.
+- Added `--parity-wr-store` flag (requires `--parity-byte` and `--parity-wr-path`): a field whose
+  only way of changing is a plain software write stores the byte parity received with that write
+  instead of the parity recomputed from the value being stored, so a fault between the write bus
+  and the storage (next-value logic, load enable) shows as a stored-parity mismatch. The parity is
+  loaded on the decoded write strobe of the register and the byte, not on the field's `load_next`.
+  Stored parity bits are aligned to the bytes of the register instead of the bytes of the field,
+  which changes the width and meaning of `parity` in `hwif_out` and the `PINJ_IDX_*` enumeration
+  for fields that do not start on a byte boundary. Fields whose stored value is not the written
+  one keep computed parity; `PARITY_FROM_WR_BUS` in the generated package tells the two apart.

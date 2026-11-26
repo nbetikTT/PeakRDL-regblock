@@ -1,0 +1,22 @@
+addrmap top {
+    default sw = rw;
+    default hw = r;
+
+    // Fields that do not start on a byte boundary
+    reg unaligned_reg {
+        field {} a[3:0] = 0;      // register byte 0
+        field {} b[19:4] = 0;     // register bytes 0, 1, 2
+        field {} c[31:28] = 0;    // register byte 3
+    };
+
+    // Fields whose stored value is not the written one
+    reg side_effect_reg {
+        field {onwrite = woclr;} w1c[7:0] = 0;
+        field {hw = rw; we;} hw_wr[15:8] = 0;
+        field {singlepulse;} pulse[16:16] = 0;
+        field {} plain[31:24] = 0;
+    };
+
+    unaligned_reg   unaligned   @ 0x0;
+    side_effect_reg side_effect @ 0x4;
+};

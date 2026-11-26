@@ -195,17 +195,16 @@ class _BytewiseParityScanner(RDLListener):
 
         self.ds.has_bytewise_parity = True
 
-        width = node.width
-        byte_count = (width + 7) // 8
+        from .parity import parity_slices
+        slices = parity_slices(self.ds, node)
+        byte_count = len(slices)
 
         ferr_idx = len(self.ds.parity_fields)
         first_pinj_idx = len(self.ds.parity_bits)
 
         self.ds.parity_fields.append((node, byte_count, ferr_idx, first_pinj_idx))
 
-        for i in range(byte_count):
-            slice_lo = 8 * i
-            slice_hi = min(8 * i + 7, width - 1)
+        for i, (slice_lo, slice_hi) in enumerate(slices):
             pinj_idx = first_pinj_idx + i
             self.ds.parity_bits.append(
                 (node, i, slice_lo, slice_hi, pinj_idx, ferr_idx)
