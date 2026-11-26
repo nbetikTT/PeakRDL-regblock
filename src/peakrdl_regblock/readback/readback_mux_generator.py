@@ -5,6 +5,7 @@ from systemrdl.walker import WalkerAction
 
 from ..forloop_generator import RDLForLoopGenerator
 from ..utils import SVInt, do_bitswap, do_slice
+from ..parity import is_parity_excluded, parity_slices
 
 if TYPE_CHECKING:
     from ..exporter import DesignState, RegblockExporter
@@ -51,6 +52,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
         self.add_content(f"if((rd_mux_addr >= {addr_lo}) && (rd_mux_addr <= {addr_hi})) begin")
         data = self.exp.hwif.get_external_rd_data(node)
         self.add_content(f"    readback_data_var = {data};")
+        for line in self.get_computed_parity_lines("readback_data_var", self.exp.cpuif.data_width - 1, 0):
+            self.add_content("    " + line)
         self.add_content("end")
 
 
@@ -104,6 +107,50 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
     def get_readback_data_var(self, addr: str) -> str:
         return "readback_data_var"
 
+    #---------------------------------------------------------------------------
+    # Read-data parity (--parity-rd)
+    #---------------------------------------------------------------------------
+    def rd_uses_stored_parity(self, field: FieldNode) -> bool:
+        """
+        True if the parity of the bytes this field contributes to the read data
+        is taken from the parity stored with the field. The stored parity bits
+        have to be aligned to the bytes of the register for that.
+        """
+        return bool(
+            self.ds.parity_rd and self.ds.parity_wr_store and self.ds.bytewise_parity
+            and field.implements_storage
+            and not is_parity_excluded(field)
+            and field.msb >= field.lsb
+        )
+
+    def get_computed_parity_lines(self, var: str, high: int, low: int) -> List[str]:
+        """
+        Parity contribution of read-data bits [high:low] that have no stored
+        parity: computed from the data just placed in the read mux variable.
+        """
+        if not self.ds.parity_rd:
+            return []
+        lines = []
+        for byte in range(low // 8, high // 8 + 1):
+            lo = max(low, 8 * byte)
+            hi = min(high, 8 * byte + 7)
+            bits = f"{var}[{lo}]" if hi == lo else f"^{var}[{hi}:{lo}]"
+            lines.append(f"readback_par_var[{byte}] ^= {bits};")
+        return lines
+
+    def get_stored_parity_lines(self, field: FieldNode) -> List[str]:
+        """
+        Parity contribution of a field that keeps byte-wise parity, read in
+        place: its stored parity bits, one per register byte it occupies.
+        """
+        inv = "~" if self.ds.odd_parity else ""
+        lines = []
+        for i, (lo, _hi) in enumerate(parity_slices(self.ds, field)):
+            byte = (field.low + lo) // 8
+            stored = self.exp.field_logic.get_parity_byte_storage_identifier(field, i)
+            lines.append(f"readback_par_var[{byte}] ^= {inv}{stored};")
+        return lines
+
     def process_external_reg(self, node: RegNode) -> None:
         accesswidth = node.get_property('accesswidth')
         regwidth = node.get_property('regwidth')
@@ -121,6 +168,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
                 var = self.get_readback_data_var(addr)
                 self.add_content(f"if({conditional}) begin")
                 self.add_content(f"    {var} = {data};")
+                for line in self.get_computed_parity_lines(var, self.exp.cpuif.data_width - 1, 0):
+                    self.add_content("    " + line)
                 self.add_content("end")
         else:
             addr = self._get_address_str(node)
@@ -131,6 +180,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
                 self.add_content(f"    {var}[{regwidth-1}:0] = {data};")
             else:
                 self.add_content(f"    {var} = {data};")
+            for line in self.get_computed_parity_lines(var, min(regwidth, self.exp.cpuif.data_width) - 1, 0):
+                self.add_content("    " + line)
             self.add_content("end")
 
 
@@ -154,6 +205,13 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
             else:
                 self.add_content(f"    {var}[{field.high}:{field.low}] = {value};")
 
+            if self.rd_uses_stored_parity(field):
+                parity_lines = self.get_stored_parity_lines(field)
+            else:
+                parity_lines = self.get_computed_parity_lines(var, field.high, field.low)
+            for line in parity_lines:
+                self.add_content("    " + line)
+
         self.add_content("end")
 
 
@@ -174,6 +232,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
                 bslice = f"[{(subword_idx + 1) * accesswidth - 1}:{subword_idx*accesswidth}]"
                 self.add_content(f"if({conditional}) begin")
                 self.add_content(f"    {var} = {rbuf}{bslice};")
+                for line in self.get_computed_parity_lines(var, accesswidth - 1, 0):
+                    self.add_content("    " + line)
                 self.add_content("end")
         else:
             # Is regular reg
@@ -182,6 +242,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
             var = self.get_readback_data_var(addr)
             self.add_content(f"if({conditional}) begin")
             self.add_content(f"    {var}[{regwidth-1}:0] = {rbuf};")
+            for line in self.get_computed_parity_lines(var, regwidth - 1, 0):
+                self.add_content("    " + line)
             self.add_content("end")
 
 
@@ -215,6 +277,8 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
             var = self.get_readback_data_var(addr)
             self.add_content(f"if({conditional}) begin")
             self.add_content(f"    {var} = {rbuf}{bslice};")
+            for line in self.get_computed_parity_lines(var, accesswidth - 1, 0):
+                self.add_content("    " + line)
             self.add_content("end")
 
 
@@ -246,6 +310,7 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
                 addr = self._get_address_str(node, subword_offset=subword_idx*subword_stride)
                 var = self.get_readback_data_var(addr)
                 subword_assignments[subword_idx].append(f"{var}[{high}:{low}] = {value};")
+                subword_assignments[subword_idx].extend(self.get_computed_parity_lines(var, high, low))
 
             else:
                 # Field spans multiple sub-words
@@ -281,6 +346,7 @@ class ReadbackMuxGenerator(RDLForLoopGenerator):
                     addr = self._get_address_str(node, subword_offset=subword_idx*subword_stride)
                     var = self.get_readback_data_var(addr)
                     subword_assignments[subword_idx].append(f"{var}[{r_high}:{r_low}] = {value};")
+                    subword_assignments[subword_idx].extend(self.get_computed_parity_lines(var, r_high, r_low))
 
                     # advance to the next subword
                     subword_idx += 1

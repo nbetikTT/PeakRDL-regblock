@@ -29,6 +29,9 @@ module {{ds.module_name}}
     logic cpuif_rd_ack;
     logic cpuif_rd_err;
     logic [{{cpuif.data_width-1}}:0] cpuif_rd_data;
+{%- if ds.parity_rd %}
+    logic [{{cpuif.data_width_bytes-1}}:0] cpuif_rd_datachk;
+{%- endif %}
 
     logic cpuif_wr_ack;
     logic cpuif_wr_err;
@@ -343,12 +346,18 @@ module {{ds.module_name}}
     logic readback_err;
     logic readback_done;
     logic [{{cpuif.data_width-1}}:0] readback_data;
+{%- if ds.parity_rd %}
+    logic [{{cpuif.data_width_bytes-1}}:0] readback_datachk;
+{%- endif %}
     {{readback_implementation|indent}}
 {% if ds.retime_read_response %}
     always_ff {{get_always_ff_event(cpuif.reset)}} begin
         if({{get_resetsignal(cpuif.reset)}}) begin
             cpuif_rd_ack <= '0;
             cpuif_rd_data <= '0;
+        {%- if ds.parity_rd %}
+            cpuif_rd_datachk <= {% if ds.odd_parity %}'1{% else %}'0{% endif %};
+        {%- endif %}
             cpuif_rd_err <= '0;
         {%- if ds.has_external_addressable %}
             external_rd_ack <= '0;
@@ -361,6 +370,9 @@ module {{ds.module_name}}
             cpuif_rd_ack <= readback_done;
         {%- endif %}
             cpuif_rd_data <= readback_data;
+        {%- if ds.parity_rd %}
+            cpuif_rd_datachk <= readback_datachk;
+        {%- endif %}
             cpuif_rd_err <= readback_err;
         end
     end
@@ -372,6 +384,9 @@ module {{ds.module_name}}
     assign cpuif_rd_ack = readback_done;
     {%- endif %}
     assign cpuif_rd_data = readback_data;
+    {%- if ds.parity_rd %}
+    assign cpuif_rd_datachk = readback_datachk;
+    {%- endif %}
     assign cpuif_rd_err = readback_err;
 {%- endif %}
 endmodule

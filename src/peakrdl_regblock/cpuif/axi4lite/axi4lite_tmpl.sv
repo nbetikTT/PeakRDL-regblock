@@ -185,6 +185,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
         {{cpuif.signal("rvalid")}} <= '0;
         {{cpuif.signal("rresp")}} <= '0;
         {{cpuif.signal("rdata")}} <= '0;
+        {%- if ds.parity_rd %}
+        {{cpuif.signal("rdatachk")}} <= {% if ds.odd_parity %}'1{% else %}'0{% endif %};
+        {%- endif %}
         {{cpuif.signal("bvalid")}} <= '0;
         {{cpuif.signal("bresp")}} <= '0;
     end else begin
@@ -199,6 +202,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
         if(cpuif_rd_ack) begin
             {{cpuif.signal("rvalid")}} <= '1;
             {{cpuif.signal("rdata")}} <= cpuif_rd_data;
+            {%- if ds.parity_rd %}
+            {{cpuif.signal("rdatachk")}} <= cpuif_rd_datachk;
+            {%- endif %}
             if(cpuif_rd_err) {{cpuif.signal("rresp")}} <= 2'b10; // SLVERR
             else {{cpuif.signal("rresp")}} <= 2'b00; // OKAY
         end
@@ -221,6 +227,9 @@ end
 logic axil_resp_buffer_is_wr[{{roundup_pow2(cpuif.resp_buffer_size)}}];
 logic axil_resp_buffer_err[{{roundup_pow2(cpuif.resp_buffer_size)}}];
 logic [{{cpuif.data_width-1}}:0] axil_resp_buffer_rdata[{{roundup_pow2(cpuif.resp_buffer_size)}}];
+{%- if ds.parity_rd %}
+logic [{{cpuif.data_width_bytes-1}}:0] axil_resp_buffer_rdatachk[{{roundup_pow2(cpuif.resp_buffer_size)}}];
+{%- endif %}
 {%- if not is_pow2(cpuif.resp_buffer_size) %}
 // axil_resp_buffer is intentionally padded to the next power of two despite
 // only requiring {{cpuif.resp_buffer_size}} entries.
@@ -237,6 +246,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
             axil_resp_buffer_is_wr[i] <= '0;
             axil_resp_buffer_err[i] <= '0;
             axil_resp_buffer_rdata[i] <= '0;
+            {%- if ds.parity_rd %}
+            axil_resp_buffer_rdatachk[i] <= {% if ds.odd_parity %}'1{% else %}'0{% endif %};
+            {%- endif %}
         end
         axil_resp_wptr <= '0;
         axil_resp_rptr <= '0;
@@ -247,6 +259,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
                 axil_resp_buffer_is_wr[axil_resp_wptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]] <= '0;
                 axil_resp_buffer_err[axil_resp_wptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]] <= cpuif_rd_err;
                 axil_resp_buffer_rdata[axil_resp_wptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]] <= cpuif_rd_data;
+                {%- if ds.parity_rd %}
+                axil_resp_buffer_rdatachk[axil_resp_wptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]] <= cpuif_rd_datachk;
+                {%- endif %}
 
             end else if(cpuif_wr_ack) begin
                 axil_resp_buffer_is_wr[axil_resp_wptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]] <= '1;
@@ -295,6 +310,9 @@ always_comb begin
     end
 
     {{cpuif.signal("rdata")}} = axil_resp_buffer_rdata[axil_resp_rptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]];
+    {%- if ds.parity_rd %}
+    {{cpuif.signal("rdatachk")}} = axil_resp_buffer_rdatachk[axil_resp_rptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]];
+    {%- endif %}
     if(axil_resp_buffer_err[axil_resp_rptr[{{clog2(cpuif.resp_buffer_size)-1}}:0]]) begin
         {{cpuif.signal("bresp")}} = 2'b10;
         {{cpuif.signal("rresp")}} = 2'b10;

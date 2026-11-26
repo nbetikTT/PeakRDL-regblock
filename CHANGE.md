@@ -31,3 +31,10 @@
   address the decoder uses; the register strobes are also produced by a second decoder and
   compared. `decode_error[0]` reports an address parity mismatch, `decode_error[1]` a disagreement
   between the two decoders. Polarity follows `--odd-parity`.
+- Added `--parity-rd` flag (requires `--parity-wr-store`, AXI4-Lite flat only): the read-data
+  parity is generated inside the regblock and leaves on `s_axil_rdatachk`, one bit per data byte.
+  For a field that keeps byte-wise parity it is taken from the stored parity, not from the data
+  leaving the read mux, and it travels with the data through the response buffer, so a fault on
+  the way out reaches the requester as a parity error. Bits without stored parity (hardware-driven
+  values, parity-excluded and msb0 fields, external, wide and buffered registers) are covered by
+  parity computed from the read data. Not available together with read fan-in retiming.

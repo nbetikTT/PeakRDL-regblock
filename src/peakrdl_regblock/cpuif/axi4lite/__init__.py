@@ -72,6 +72,11 @@ class AXI4Lite_Cpuif_flattened(AXI4Lite_Cpuif):
                 f"input wire [{self.wr_datachk_width-1}:0] " + self.signal("wdatachk"),
                 f"input wire [{self.wr_strbchk_width-1}:0] " + self.signal("wstrbchk"),
             ]
+        if self.exp.ds.parity_rd:
+            idx = lines.index(f"output logic [{self.data_width-1}:0] " + self.signal("rdata")) + 1
+            lines[idx:idx] = [
+                f"output logic [{self.data_width_bytes-1}:0] " + self.signal("rdatachk"),
+            ]
         if self.exp.ds.decode_check:
             for ch in ("aw", "ar"):
                 idx = lines.index(f"input wire [{self.addr_width-1}:0] " + self.signal(ch + "addr")) + 1

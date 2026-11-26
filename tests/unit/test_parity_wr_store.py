@@ -122,3 +122,24 @@ def test_decode_check_off_by_default(tmp_path):
     with open(os.path.join(str(tmp_path), "regblock.sv"), encoding="utf-8") as f:
         sv = f.read()
     assert "decode_error" not in sv and "addrchk" not in sv
+
+
+def test_parity_rd_uses_stored_parity(tmp_path):
+    _export(tmp_path, parity_wr_store=True, parity_rd=True)
+    with open(os.path.join(str(tmp_path), "regblock.sv"), encoding="utf-8") as f:
+        sv = f.read()
+    assert "output logic [3:0] s_axil_rdatachk," in sv
+    # b[19:4] occupies register bytes 0, 1 and 2: one stored parity bit for each
+    assert "readback_par_var[0] ^= ~field_storage.unaligned.b.parity[0];" in sv
+    assert "readback_par_var[1] ^= ~field_storage.unaligned.b.parity[1];" in sv
+    assert "readback_par_var[2] ^= ~field_storage.unaligned.b.parity[2];" in sv
+    # a[3:0] shares byte 0 with b
+    assert "readback_par_var[0] ^= ~field_storage.unaligned.a.parity[0];" in sv
+    assert "readback_datachk = ~readback_par_var;" in sv
+    # the parity travels with the data through the response buffer
+    assert "s_axil_rdatachk = axil_resp_buffer_rdatachk[" in sv
+
+
+def test_parity_rd_requires_wr_store(tmp_path):
+    with pytest.raises(ValueError):
+        _export(tmp_path, parity_rd=True)

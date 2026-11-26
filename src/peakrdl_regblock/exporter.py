@@ -144,6 +144,10 @@ class RegblockExporter:
             Expose each parity-protected field's stored byte parity as
             ``hwif_out.<field>.parity`` next to ``value`` (see ``--parity-export``).
             Requires ``bytewise_parity``.
+        parity_rd: bool
+            Generate the read-data parity inside the regblock, from the stored
+            field parity, and export it next to the read data (see
+            ``--parity-rd``). Requires ``parity_wr_store``.
         decode_check: bool
             Protect the address decode (see ``--decode-check``): the address parity
             received with a request is checked against the address the decoder
@@ -184,6 +188,16 @@ class RegblockExporter:
             )
         if self.ds.parity_export and not self.ds.bytewise_parity:
             raise ValueError("parity_export requires bytewise_parity (--parity-byte).")
+        if self.ds.parity_rd:
+            if not self.ds.parity_wr_store:
+                raise ValueError("parity_rd requires parity_wr_store (--parity-wr-store).")
+            if not self.cpuif.supports_wr_path_parity:
+                raise ValueError(
+                    f"parity_rd is not supported by CPU interface '{cpuif_cls.__name__}'. "
+                    "Only the flattened AXI4-Lite interface exposes the RDATACHK port."
+                )
+            if self.ds.retime_read_fanin:
+                raise ValueError("parity_rd is not supported together with read fan-in retiming.")
         if self.ds.decode_check and not self.cpuif.supports_decode_check:
             raise ValueError(
                 f"decode_check is not supported by CPU interface '{cpuif_cls.__name__}'. "
@@ -360,6 +374,9 @@ class DesignState:
 
         # Expose the stored field parity next to the value output
         self.parity_export = kwargs.pop("parity_export", False) # type: bool
+
+        # Read-data parity from the stored field parity
+        self.parity_rd = kwargs.pop("parity_rd", False) # type: bool
 
         # Check the address decode
         self.decode_check = kwargs.pop("decode_check", False) # type: bool

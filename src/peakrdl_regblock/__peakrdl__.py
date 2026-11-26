@@ -207,6 +207,22 @@ class Exporter(ExporterSubcommandPlugin):
         )
 
         arg_group.add_argument(
+            "--parity-rd",
+            action="store_true",
+            default=False,
+            help="""Generate the read-data parity inside the regblock and export
+            it as RDATACHK next to RDATA (AXI4-Lite flat only), one bit per data
+            byte. For a field that keeps byte-wise parity, the parity of the bytes
+            it contributes is taken from its stored parity and not from the data
+            leaving the read mux, so a fault on the way out (read mux, response
+            buffer) reaches the requester as a parity error. Bits that have no
+            stored parity (hardware-driven values, parity-excluded and msb0
+            fields, external and buffered registers) are covered by parity
+            computed from the read data. Requires --parity-wr-store. Polarity
+            follows --odd-parity."""
+        )
+
+        arg_group.add_argument(
             "--decode-check",
             action="store_true",
             default=False,
@@ -309,4 +325,5 @@ class Exporter(ExporterSubcommandPlugin):
             parity_export=options.parity_export,
             parity_wr_store=options.parity_wr_store,
             decode_check=options.decode_check,
+            parity_rd=options.parity_rd,
         )
