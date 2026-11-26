@@ -34,6 +34,43 @@ class AddressDecode:
         assert s is not None
         return s
 
+    def _get_strobe_lines(self) -> List[str]:
+        """
+        The decoder's strobe assignments and the loops around them, without the
+        validity and external flags
+        """
+        lines = []
+        for line in self.get_implementation().split("\n"):
+            stripped = line.strip()
+            if stripped.startswith("decoded_reg_strb.") or stripped.startswith("for(") or stripped == "end":
+                lines.append(line)
+        return lines
+
+    def get_lockstep_implementation(self) -> str:
+        """
+        A second copy of the strobe decode, into decoded_reg_strb_lockstep
+        """
+        return "\n".join(
+            line.replace("decoded_reg_strb.", "decoded_reg_strb_lockstep.", 1)
+            for line in self._get_strobe_lines()
+        )
+
+    def get_lockstep_compare(self) -> str:
+        """
+        OR of the differences between each strobe and its second copy, into err
+        """
+        lines = []
+        for line in self._get_strobe_lines():
+            stripped = line.strip()
+            if stripped.startswith("decoded_reg_strb."):
+                indent = line[:len(line) - len(line.lstrip())]
+                lhs = stripped.split(" = ", 1)[0]
+                lhs_lockstep = lhs.replace("decoded_reg_strb.", "decoded_reg_strb_lockstep.", 1)
+                lines.append(f"{indent}err |= ({lhs} != {lhs_lockstep});")
+            else:
+                lines.append(line)
+        return "\n".join(lines)
+
     def get_access_strobe(self, node: Union[RegNode, FieldNode], reduce_substrobes: bool=True) -> str:
         """
         Returns the Verilog string that represents the register/field's access strobe.

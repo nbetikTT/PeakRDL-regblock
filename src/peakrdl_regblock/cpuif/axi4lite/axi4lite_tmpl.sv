@@ -15,6 +15,10 @@ logic [{{clog2(cpuif.max_outstanding+1)-1}}:0] axil_n_in_flight;
 logic axil_prev_was_rd;
 logic axil_arvalid;
 logic [{{cpuif.addr_width-1}}:0] axil_araddr;
+{%- if ds.decode_check %}
+logic [{{cpuif.addrchk_width-1}}:0] axil_araddrchk;
+logic [{{cpuif.addrchk_width-1}}:0] axil_awaddrchk;
+{%- endif %}
 logic axil_ar_accept;
 logic axil_awvalid;
 logic [{{cpuif.addr_width-1}}:0] axil_awaddr;
@@ -36,6 +40,10 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
         axil_araddr <= '0;
         axil_awvalid <= '0;
         axil_awaddr <= '0;
+        {%- if ds.decode_check %}
+        axil_araddrchk <= '0;
+        axil_awaddrchk <= '0;
+        {%- endif %}
         axil_wvalid <= '0;
         axil_wdata <= '0;
         axil_wstrb <= '0;
@@ -53,6 +61,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
         if({{cpuif.signal("arvalid")}} && {{cpuif.signal("arready")}}) begin
             axil_arvalid <= '1;
             axil_araddr <= {{cpuif.signal("araddr")}};
+            {%- if ds.decode_check %}
+            axil_araddrchk <= {{cpuif.signal("araddrchk")}};
+            {%- endif %}
         end
 
         // AW* & W* acceptance registers
@@ -64,6 +75,9 @@ always_ff {{get_always_ff_event(cpuif.reset)}} begin
         if({{cpuif.signal("awvalid")}} && {{cpuif.signal("awready")}}) begin
             axil_awvalid <= '1;
             axil_awaddr <= {{cpuif.signal("awaddr")}};
+            {%- if ds.decode_check %}
+            axil_awaddrchk <= {{cpuif.signal("awaddrchk")}};
+            {%- endif %}
         end
         if({{cpuif.signal("wvalid")}} && {{cpuif.signal("wready")}}) begin
             axil_wvalid <= '1;
@@ -103,6 +117,9 @@ always_comb begin
     cpuif_req = '0;
     cpuif_req_is_wr = '0;
     cpuif_addr = '0;
+    {%- if ds.decode_check %}
+    cpuif_addrchk = '0;
+    {%- endif %}
     axil_ar_accept = '0;
     axil_aw_accept = '0;
 
@@ -116,6 +133,13 @@ always_comb begin
             {%- else %}
             cpuif_addr = {axil_araddr[{{cpuif.addr_width-1}}:{{clog2(cpuif.data_width_bytes)}}], {{clog2(cpuif.data_width_bytes)}}'b0};
             {%- endif %}
+            {%- if ds.decode_check %}
+            {%- if cpuif.data_width_bytes == 1 %}
+            cpuif_addrchk = axil_araddrchk;
+            {%- else %}
+            cpuif_addrchk = axil_araddrchk ^ {{cpuif.addrchk_width}}'(^axil_araddr[{{clog2(cpuif.data_width_bytes)-1}}:0]);
+            {%- endif %}
+            {%- endif %}
             if(!cpuif_req_stall_rd) axil_ar_accept = '1;
         end else if(axil_awvalid && axil_wvalid) begin
             cpuif_req = '1;
@@ -125,6 +149,13 @@ always_comb begin
             {%- else %}
             cpuif_addr = {axil_awaddr[{{cpuif.addr_width-1}}:{{clog2(cpuif.data_width_bytes)}}], {{clog2(cpuif.data_width_bytes)}}'b0};
             {%- endif %}
+            {%- if ds.decode_check %}
+            {%- if cpuif.data_width_bytes == 1 %}
+            cpuif_addrchk = axil_awaddrchk;
+            {%- else %}
+            cpuif_addrchk = axil_awaddrchk ^ {{cpuif.addrchk_width}}'(^axil_awaddr[{{clog2(cpuif.data_width_bytes)-1}}:0]);
+            {%- endif %}
+            {%- endif %}
             if(!cpuif_req_stall_wr) axil_aw_accept = '1;
         end else if(axil_arvalid) begin
             cpuif_req = '1;
@@ -133,6 +164,13 @@ always_comb begin
             cpuif_addr = axil_araddr;
             {%- else %}
             cpuif_addr = {axil_araddr[{{cpuif.addr_width-1}}:{{clog2(cpuif.data_width_bytes)}}], {{clog2(cpuif.data_width_bytes)}}'b0};
+            {%- endif %}
+            {%- if ds.decode_check %}
+            {%- if cpuif.data_width_bytes == 1 %}
+            cpuif_addrchk = axil_araddrchk;
+            {%- else %}
+            cpuif_addrchk = axil_araddrchk ^ {{cpuif.addrchk_width}}'(^axil_araddr[{{clog2(cpuif.data_width_bytes)-1}}:0]);
+            {%- endif %}
             {%- endif %}
             if(!cpuif_req_stall_rd) axil_ar_accept = '1;
         end

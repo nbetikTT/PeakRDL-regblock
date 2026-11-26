@@ -144,6 +144,11 @@ class RegblockExporter:
             Expose each parity-protected field's stored byte parity as
             ``hwif_out.<field>.parity`` next to ``value`` (see ``--parity-export``).
             Requires ``bytewise_parity``.
+        decode_check: bool
+            Protect the address decode (see ``--decode-check``): the address parity
+            received with a request is checked against the address the decoder
+            uses, and the register strobes are compared with those of a second
+            decoder. Requires a CPU interface that exposes address parity ports.
         parity_wr_store: bool
             Store the byte parity received with a software write instead of
             recomputing it from the value being stored (see ``--parity-wr-store``).
@@ -179,6 +184,11 @@ class RegblockExporter:
             )
         if self.ds.parity_export and not self.ds.bytewise_parity:
             raise ValueError("parity_export requires bytewise_parity (--parity-byte).")
+        if self.ds.decode_check and not self.cpuif.supports_decode_check:
+            raise ValueError(
+                f"decode_check is not supported by CPU interface '{cpuif_cls.__name__}'. "
+                "Only the flattened AXI4-Lite interface exposes the AWADDRCHK/ARADDRCHK ports."
+            )
         if self.ds.parity_wr_store and not (self.ds.bytewise_parity and self.ds.wr_path_parity):
             raise ValueError(
                 "parity_wr_store requires bytewise_parity (--parity-byte) and "
@@ -289,6 +299,11 @@ class RegblockExporter:
         if self.ds.wr_path_parity:
             groups.append("output logic wr_path_parity_error")
 
+        # Address decode check output: [0] address parity at the decoder,
+        # [1] the two decoders disagree
+        if self.ds.decode_check:
+            groups.append("output logic [1:0] decode_error")
+
         # CPU interface ports
         groups.append(self.cpuif.port_declaration)
 
@@ -345,6 +360,9 @@ class DesignState:
 
         # Expose the stored field parity next to the value output
         self.parity_export = kwargs.pop("parity_export", False) # type: bool
+
+        # Check the address decode
+        self.decode_check = kwargs.pop("decode_check", False) # type: bool
 
         # Take the stored parity of software-written fields from the write bus
         self.parity_wr_store = kwargs.pop("parity_wr_store", False) # type: bool

@@ -207,6 +207,20 @@ class Exporter(ExporterSubcommandPlugin):
         )
 
         arg_group.add_argument(
+            "--decode-check",
+            action="store_true",
+            default=False,
+            help="""Protect the address decode. Adds AXI5-style AWADDRCHK/ARADDRCHK
+            inputs to the CPU interface (AXI4-Lite flat only; one parity bit per
+            byte of the address port, the bits above its width taken as zero),
+            carries the received address parity with the address to the decoder
+            and checks it against the address the decoder uses. The register
+            strobes are also computed by a second decoder and compared. Either
+            mismatch drives the combinational 'decode_error' output ([0] address
+            parity, [1] decoders disagree). Polarity follows --odd-parity."""
+        )
+
+        arg_group.add_argument(
             "--parity-wr-store",
             action="store_true",
             default=False,
@@ -294,4 +308,5 @@ class Exporter(ExporterSubcommandPlugin):
             wr_path_parity=options.parity_wr_path,
             parity_export=options.parity_export,
             parity_wr_store=options.parity_wr_store,
+            decode_check=options.decode_check,
         )

@@ -37,6 +37,7 @@ class AXI4Lite_Cpuif(CpuifBase):
 class AXI4Lite_Cpuif_flattened(AXI4Lite_Cpuif):
     is_interface = False
     supports_wr_path_parity = True
+    supports_decode_check = True
 
     @property
     def port_declaration(self) -> str:
@@ -71,6 +72,12 @@ class AXI4Lite_Cpuif_flattened(AXI4Lite_Cpuif):
                 f"input wire [{self.wr_datachk_width-1}:0] " + self.signal("wdatachk"),
                 f"input wire [{self.wr_strbchk_width-1}:0] " + self.signal("wstrbchk"),
             ]
+        if self.exp.ds.decode_check:
+            for ch in ("aw", "ar"):
+                idx = lines.index(f"input wire [{self.addr_width-1}:0] " + self.signal(ch + "addr")) + 1
+                lines[idx:idx] = [
+                    f"input wire [{self.addrchk_width-1}:0] " + self.signal(ch + "addrchk"),
+                ]
         return ",\n".join(lines)
 
     def signal(self, name:str) -> str:

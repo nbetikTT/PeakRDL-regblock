@@ -18,6 +18,10 @@ class CpuifBase:
     # --parity-wr-path requires (cpuif_wr_datachk / cpuif_wr_strbchk)
     supports_wr_path_parity = False
 
+    # Whether this interface can expose the address parity sideband that
+    # --decode-check requires (cpuif_addrchk)
+    supports_decode_check = False
+
     def __init__(self, exp:'RegblockExporter'):
         self.exp = exp
         self.reset = exp.ds.top_node.cpuif_reset
@@ -43,6 +47,11 @@ class CpuifBase:
     def wr_strbchk_width(self) -> int:
         # One parity bit per 8 write strobes (AXI5 WSTRBCHK)
         return (self.data_width_bytes + 7) // 8
+
+    @property
+    def addrchk_width(self) -> int:
+        # One parity bit per address byte (AXI5 AxADDRCHK)
+        return (self.addr_width + 7) // 8
 
     @property
     def port_declaration(self) -> str:

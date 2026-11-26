@@ -25,3 +25,9 @@
   which changes the width and meaning of `parity` in `hwif_out` and the `PINJ_IDX_*` enumeration
   for fields that do not start on a byte boundary. Fields whose stored value is not the written
   one keep computed parity; `PARITY_FROM_WR_BUS` in the generated package tells the two apart.
+- Added `--decode-check` flag (AXI4-Lite flat only): adds `s_axil_awaddrchk`/`s_axil_araddrchk`
+  inputs (one parity bit per byte of the address port, bits above its width taken as zero),
+  carries the received address parity with the address to the decoder and checks it against the
+  address the decoder uses; the register strobes are also produced by a second decoder and
+  compared. `decode_error[0]` reports an address parity mismatch, `decode_error[1]` a disagreement
+  between the two decoders. Polarity follows `--odd-parity`.

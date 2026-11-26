@@ -98,3 +98,27 @@ def test_wr_store_requires_wr_path_and_bytewise(tmp_path):
             root, str(tmp_path), module_name="regblock", package_name="regblock_pkg",
             cpuif_cls=AXI4Lite_Cpuif_flattened, bytewise_parity=True, parity_wr_store=True,
         )
+
+
+def test_decode_check_ports_and_logic(tmp_path):
+    _export(tmp_path, decode_check=True)
+    with open(os.path.join(str(tmp_path), "regblock.sv"), encoding="utf-8") as f:
+        sv = f.read()
+    # two 32-bit registers at 0x0 and 0x4: a 3-bit address, one parity bit
+    assert "input wire [0:0] s_axil_awaddrchk," in sv
+    assert "input wire [0:0] s_axil_araddrchk," in sv
+    assert "output logic [1:0] decode_error," in sv
+    # the two low address bits the dispatch clears are folded out of the received parity
+    assert "cpuif_addrchk = axil_awaddrchk ^ 1'(^axil_awaddr[1:0]);" in sv
+    assert "decode_addrchk_calc[0] = ~^cpuif_addr[2:0];" in sv
+    # second decoder and its comparison
+    assert "decoded_reg_strb_lockstep.unaligned = cpuif_req_masked & (cpuif_addr == 3'h0);" in sv
+    assert "err |= (decoded_reg_strb.side_effect != decoded_reg_strb_lockstep.side_effect);" in sv
+    assert "assign decode_error = {decode_lockstep_err, decode_addr_parity_err};" in sv
+
+
+def test_decode_check_off_by_default(tmp_path):
+    _export(tmp_path)
+    with open(os.path.join(str(tmp_path), "regblock.sv"), encoding="utf-8") as f:
+        sv = f.read()
+    assert "decode_error" not in sv and "addrchk" not in sv

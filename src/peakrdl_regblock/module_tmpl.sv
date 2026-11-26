@@ -14,6 +14,9 @@ module {{ds.module_name}}
     logic cpuif_req;
     logic cpuif_req_is_wr;
     logic [{{cpuif.addr_width-1}}:0] cpuif_addr;
+{%- if ds.decode_check %}
+    logic [{{cpuif.addrchk_width-1}}:0] cpuif_addrchk;
+{%- endif %}
     logic [{{cpuif.data_width-1}}:0] cpuif_wr_data;
     logic [{{cpuif.data_width-1}}:0] cpuif_wr_biten;
 {%- if ds.wr_path_parity %}
@@ -139,6 +142,38 @@ module {{ds.module_name}}
         decoded_req_is_external = is_external;
     {%- endif %}
     end
+
+{%- if ds.decode_check %}
+
+    //--------------------------------------------------------------------------
+    // Address decode check
+    //--------------------------------------------------------------------------
+    // [0] The parity received with the address, carried to the decoder, does not
+    //     match the address the decoder uses.
+    logic [{{cpuif.addrchk_width-1}}:0] decode_addrchk_calc;
+    always_comb begin
+        {%- for b in range(cpuif.addrchk_width) %}
+        decode_addrchk_calc[{{b}}] = {% if ds.odd_parity %}~{% endif %}^cpuif_addr[{{[8*b+7, cpuif.addr_width-1]|min}}:{{8*b}}];
+        {%- endfor %}
+    end
+    logic decode_addr_parity_err;
+    assign decode_addr_parity_err = cpuif_req_masked & (decode_addrchk_calc != cpuif_addrchk);
+
+    // [1] A second decoder disagrees on a register strobe.
+    decoded_reg_strb_t decoded_reg_strb_lockstep;
+    always_comb begin
+        {{address_decode.get_lockstep_implementation()|indent(8)}}
+    end
+    logic decode_lockstep_err;
+    always_comb begin
+        automatic logic err;
+        err = '0;
+        {{address_decode.get_lockstep_compare()|indent(8)}}
+        decode_lockstep_err = err;
+    end
+
+    assign decode_error = {decode_lockstep_err, decode_addr_parity_err};
+{%- endif %}
 
 {%- if ds.has_external_addressable %}
     logic external_wr_ack;
