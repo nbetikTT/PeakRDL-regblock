@@ -4,8 +4,8 @@
 {%- if ds.decode_check %}
 // Second copy of the register strobe decode of {{ds.module_name}}, for the decode check.
 // A module of its own so that the copy is a hierarchy the synthesis constraints can keep apart
-// from the decoder it shadows: the register block instantiates it under a name starting with
-// d0nt_. The strobe struct is the register block's own, handed in as a type.
+// from the decoder it shadows: the register block instantiates it as u_decode_lockstep.
+// The strobe struct is the register block's own, handed in as a type.
 module {{ds.module_name}}_decode_lockstep #(
         parameter type decoded_reg_strb_t = logic
     ) (
@@ -185,7 +185,7 @@ module {{ds.module_name}}
     decoded_reg_strb_t decoded_reg_strb_lockstep;
     {{ds.module_name}}_decode_lockstep #(
         .decoded_reg_strb_t(decoded_reg_strb_t)
-    ) d0nt_u_decode_lockstep (
+    ) u_decode_lockstep (
         .cpuif_req_masked(cpuif_req_masked),
         .cpuif_req_is_wr(cpuif_req_is_wr),
         .cpuif_addr(cpuif_addr),
