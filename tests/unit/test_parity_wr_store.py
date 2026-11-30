@@ -115,6 +115,13 @@ def test_decode_check_ports_and_logic(tmp_path):
     assert "decoded_reg_strb_lockstep.unaligned = cpuif_req_masked & (cpuif_addr == 3'h0);" in sv
     assert "err |= (decoded_reg_strb.side_effect != decoded_reg_strb_lockstep.side_effect);" in sv
     assert "assign decode_error = {decode_lockstep_err, decode_addr_parity_err};" in sv
+    # the second decoder is a module of its own, instantiated under a name the synthesis
+    # constraints recognise, and is emitted in front of the register block
+    assert sv.index("module regblock_decode_lockstep #(") < sv.index("module regblock (")
+    assert "parameter type decoded_reg_strb_t = logic" in sv
+    assert ") d0nt_u_decode_lockstep (" in sv
+    assert sv.count("decoded_reg_strb_lockstep.unaligned = ") == 1
+    assert sv.count("endmodule") == 2
 
 
 def test_decode_check_off_by_default(tmp_path):
@@ -122,6 +129,7 @@ def test_decode_check_off_by_default(tmp_path):
     with open(os.path.join(str(tmp_path), "regblock.sv"), encoding="utf-8") as f:
         sv = f.read()
     assert "decode_error" not in sv and "addrchk" not in sv
+    assert "_decode_lockstep" not in sv and sv.count("endmodule") == 1
 
 
 def test_parity_rd_uses_stored_parity(tmp_path):
