@@ -121,6 +121,8 @@ def test_decode_check_ports_and_logic(tmp_path):
     assert ") u_decode_lockstep (" in sv
     assert sv.count("decoded_reg_strb_lockstep.unaligned = ") == 1
     assert sv.count("endmodule") == 2
+    # both module headers start a line of their own (the header comment must not swallow them)
+    assert "\nmodule regblock_decode_lockstep #(" in sv and "endmodule\n\nmodule regblock (" in sv
 
 
 def test_decode_check_off_by_default(tmp_path):
@@ -129,6 +131,11 @@ def test_decode_check_off_by_default(tmp_path):
         sv = f.read()
     assert "decode_error" not in sv and "addrchk" not in sv
     assert "_decode_lockstep" not in sv and sv.count("endmodule") == 1
+    # without the check the file is what the generator wrote before the option existed: the two
+    # header comment lines, an empty line, the module header
+    lines = sv.splitlines()
+    assert lines[0].startswith("//") and lines[1].startswith("//")
+    assert lines[2] == "" and lines[3].startswith("module regblock (")
 
 
 def test_parity_rd_uses_stored_parity(tmp_path):
